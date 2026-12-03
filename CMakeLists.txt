@@ -244,7 +244,8 @@ if(HAVE_REGEX_H AND HAVE_REGCOMP AND HAVE_REGEXEC)
   set(ENABLE_REGEX 1)
 endif()
 
-if (HAVE_PTHREAD)
+# qcc has no -pthread option; pthreads are part of libc on QNX
+if (HAVE_PTHREAD AND NOT QNX)
   check_c_compiler_flag("-pthread" HAVE_PTHREADS_FLAG)
   if (HAVE_PTHREADS_FLAG)
     add_definitions("-pthread")
@@ -395,6 +396,20 @@ endif (HAVE_LIBM)
 check_library_exists(rt clock_gettime "" HAVE_LIBRT)
 if (HAVE_LIBRT)
   set(LIBRT "rt")
+else (HAVE_LIBRT)
+  # Some systems, such as QNX, have these functions in libc and no librt.
+  # The libcompat replacements must not be used there.
+  check_function_exists(clock_gettime HAVE_LIBC_CLOCK_GETTIME)
+  check_function_exists(timer_create HAVE_LIBC_TIMER_CREATE)
+  check_function_exists(timer_settime HAVE_LIBC_TIMER_SETTIME)
+  check_function_exists(timer_delete HAVE_LIBC_TIMER_DELETE)
+  if (HAVE_LIBC_CLOCK_GETTIME AND HAVE_LIBC_TIMER_CREATE AND
+      HAVE_LIBC_TIMER_SETTIME AND HAVE_LIBC_TIMER_DELETE)
+    set(HAVE_LIBRT 1)
+  endif()
+endif (HAVE_LIBRT)
+if (HAVE_LIBRT)
+  # Means "POSIX timers are available", with or without a separate librt
   ADD_DEFINITIONS(-DHAVE_LIBRT=1)
 endif (HAVE_LIBRT)
 
@@ -467,11 +482,16 @@ if(NOT THIS_IS_SUBPROJECT)
     set(LIBS "${LIBS} -lm")
   endif (HAVE_LIBM)
 
-  if (HAVE_LIBRT)
+  if (LIBRT)
     set(LIBS "${LIBS} -lrt")
-  endif (HAVE_LIBRT)
+  endif (LIBRT)
 
   set(PTHREAD_CFLAGS "-pthread")
+
+  if (QNX)
+    set(PTHREAD_LIBS "")
+    set(PTHREAD_CFLAGS "")
+  endif (QNX)
 
   configure_file(check.pc.in check.pc @ONLY)
 
